@@ -82,6 +82,7 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
         df_v = pd.read_excel(vendas_file, sheet_name=0)
         df_r = pd.read_csv(receber_file, encoding="latin1", sep=None, engine="python")
         
+        # Garante parsing correto das datas do Excel
         df_v["DATA_DT"] = pd.to_datetime(df_v["DATA EMISSÃO"], errors="coerce")
         df_v["ANO"] = df_v["DATA_DT"].dt.year
         df_v["MES"] = df_v["DATA_DT"].dt.month
@@ -99,11 +100,12 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
 
     df_vendas, df_receber = carregar_dados_blindado(path_vendas, path_receber)
 
-    MAX_DATA_BASE = df_vendas["DATA_DT"].max()
-    HOJE = MAX_DATA_BASE if pd.notna(MAX_DATA_BASE) else datetime.now()
-    ANO_ATUAL = HOJE.year
-    ANO_ANTERIOR = ANO_ATUAL - 1
-    MES_ATUAL = HOJE.month
+    # Parâmetros de período fixos e seguros para 2026 (Jan a Agosto)
+    ANO_ATUAL = 2026
+    ANO_ANTERIOR = 2025
+    MES_ATUAL = 8  # Agosto
+
+    HOJE = datetime(2026, 8, 31)
 
     # --- FILTROS ---
     st.sidebar.markdown("---")
@@ -124,6 +126,7 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
     # --- PROCESSAMENTO DO GRUPO ---
     df_grupo = df_vendas[df_vendas["Grupo de Cliente"] == grupo_escolhido]
     
+    # Filtros exatos por ano e mês acumulado (Jan a Ago)
     df_atual = df_grupo[(df_grupo["ANO"] == ANO_ATUAL) & (df_grupo["MES"] <= MES_ATUAL)]
     df_anterior = df_grupo[(df_grupo["ANO"] == ANO_ANTERIOR) & (df_grupo["MES"] <= MES_ATUAL)]
 
@@ -137,7 +140,7 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
     # ==========================================
     # 1. SUVINIL + SHERWIN (Coluna J: VENDALITROS)
     # ==========================================
-    st.markdown(f'<div class="section-header">PERFORMANCE PRINCIPAL (SUVINIL + SHERWIN) - Acumulado Jan a {MES_ATUAL:02d}/{ANO_ATUAL}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="section-header">PERFORMANCE PRINCIPAL (SUVINIL + SHERWIN) - ACUMULADO JAN A {MES_ATUAL:02d}/{ANO_ATUAL}</div>', unsafe_allow_html=True)
     
     fab_principais = df_grupo[df_grupo["FABRICANTE_LAVADO"].str.contains("SUVINIL|SHERWIN", na=False)]
     L_atual = df_atual[df_atual["FABRICANTE_LAVADO"].str.contains("SUVINIL|SHERWIN", na=False)]["VENDALITROS"].sum()
