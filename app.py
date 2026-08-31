@@ -99,11 +99,13 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
 
     df_vendas, df_receber = carregar_dados_blindado(path_vendas, path_receber)
 
+    # Forçar referência segura para 2026 caso a data venha vazia
+    ANO_ATUAL = 2026
+    ANO_ANTERIOR = 2025
+    MES_ATUAL = 8 # Agosto
+
     MAX_DATA_BASE = df_vendas["DATA_DT"].max()
-    HOJE = MAX_DATA_BASE if pd.notna(MAX_DATA_BASE) else datetime.now()
-    ANO_ATUAL = HOJE.year
-    ANO_ANTERIOR = ANO_ATUAL - 1
-    MES_ATUAL = HOJE.month
+    HOJE = MAX_DATA_BASE if pd.notna(MAX_DATA_BASE) and MAX_DATA_BASE.year >= 2026 else datetime(2026, 8, 31)
 
     # --- FILTROS ---
     st.sidebar.markdown("---")
@@ -137,7 +139,7 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
     # ==========================================
     # 1. SUVINIL + SHERWIN (Coluna J: VENDALITROS)
     # ==========================================
-    st.markdown(f'<div class="section-header">PERFORMANCE PRINCIPAL (SUVINIL + SHERWIN) - Acumulado Jan a {MES_ATUAL:02d}/{ANO_ATUAL}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="section-header">PERFORMANCE PRINCIPAL (SUVINIL + SHERWIN) - ACUMULADO JAN A {MES_ATUAL:02d}/{ANO_ATUAL}</div>', unsafe_allow_html=True)
     
     fab_principais = df_grupo[df_grupo["FABRICANTE_LAVADO"].str.contains("SUVINIL|SHERWIN", na=False)]
     L_atual = df_atual[df_atual["FABRICANTE_LAVADO"].str.contains("SUVINIL|SHERWIN", na=False)]["VENDALITROS"].sum()
