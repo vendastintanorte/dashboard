@@ -16,7 +16,8 @@ st.markdown("""
     .section-header { background: linear-gradient(90deg, #f4ab13 0%, #ffc547 100%); padding: 10px 20px; border-radius: 8px; color: #2b2b2b; font-weight: 900; font-size: 1.2rem; margin-top: 30px; margin-bottom: 20px; text-transform: uppercase; }
     .section-header-red { background: linear-gradient(90deg, #e51e25 0%, #ff4b4b 100%); padding: 10px 20px; border-radius: 8px; color: #ffffff; font-weight: 900; font-size: 1.2rem; margin-top: 30px; margin-bottom: 20px; text-transform: uppercase; }
     .alert-box { background-color: #fff3cd; border-left: 5px solid #ffc107; padding: 15px; border-radius: 5px; font-weight: 600; color: #856404; }
-    .cat-destaque { background-color: #2b2b2b; color: #f4ab13; padding: 5px 15px; border-radius: 20px; font-size: 1.2rem; font-weight: 800; display: inline-block; margin-bottom: 15px;}
+    .cat-destaque { background-color: #2b2b2b; color: #f4ab13; padding: 6px 18px; border-radius: 20px; font-size: 1.1rem; font-weight: 800; display: inline-block; margin-bottom: 10px;}
+    .cliente-titulo { color: #1f1f1f; font-size: 2.2rem; font-weight: 900; margin-top: 0px; margin-bottom: 20px; text-transform: uppercase; border-bottom: 3px solid #e51e25; padding-bottom: 8px;}
     </style>
 """, unsafe_allow_html=True)
 
@@ -81,14 +82,12 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
         df_v = pd.read_excel(vendas_file, sheet_name=0)
         df_r = pd.read_csv(receber_file, encoding="latin1", sep=None, engine="python")
         
-        # Conversão de data garantida
         df_v["DATA_DT"] = pd.to_datetime(df_v["DATA EMISSÃO"], errors="coerce")
         df_v["ANO"] = df_v["DATA_DT"].dt.year
         df_v["MES"] = df_v["DATA_DT"].dt.month
         df_v["Grupo de Cliente"] = df_v["Grupo de Cliente"].fillna(df_v["CLIENTE"]).astype(str).str.strip()
         df_v["FABRICANTE_LAVADO"] = df_v["FABRICANTE"].astype(str).str.strip().str.upper()
         
-        # Litros e Faturamento rigorosos
         df_v["VENDALITROS"] = pd.to_numeric(df_v["VENDALITROS"], errors="coerce").fillna(0)
         df_v["VALORTOTAL"] = pd.to_numeric(df_v["VALORTOTAL"], errors="coerce").fillna(0)
         
@@ -100,7 +99,6 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
 
     df_vendas, df_receber = carregar_dados_blindado(path_vendas, path_receber)
 
-    # Definir data de referência (última data real da base de vendas ou dia de hoje)
     MAX_DATA_BASE = df_vendas["DATA_DT"].max()
     HOJE = MAX_DATA_BASE if pd.notna(MAX_DATA_BASE) else datetime.now()
     ANO_ATUAL = HOJE.year
@@ -126,15 +124,15 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
     # --- PROCESSAMENTO DO GRUPO ---
     df_grupo = df_vendas[df_vendas["Grupo de Cliente"] == grupo_escolhido]
     
-    # Acumulado Jan até Mês Atual do ano corrente vs ano anterior
     df_atual = df_grupo[(df_grupo["ANO"] == ANO_ATUAL) & (df_grupo["MES"] <= MES_ATUAL)]
     df_anterior = df_grupo[(df_grupo["ANO"] == ANO_ANTERIOR) & (df_grupo["MES"] <= MES_ATUAL)]
 
     info_grupo = df_grupo.iloc[0]
     categoria_grupo = str(info_grupo.get("CATEGORIA", "Sem Categoria")).strip()
 
+    # --- EXIBIÇÃO DA CATEGORIA E NOME DO CLIENTE NO TOPO ---
     st.markdown(f'<div class="cat-destaque">🏆 Categoria: {categoria_grupo}</div>', unsafe_allow_html=True)
-    st.markdown(f"<h2>{grupo_escolhido}</h2>", unsafe_allow_html=True)
+    st.markdown(f'<div class="cliente-titulo">{grupo_escolhido}</div>', unsafe_allow_html=True)
 
     # ==========================================
     # 1. SUVINIL + SHERWIN (Coluna J: VENDALITROS)
@@ -229,7 +227,6 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
     if compras_30d.empty:
         st.info("ℹ️ O grupo não registrou compras nos últimos 30 dias.")
     else:
-        # Selecionar colunas relevantes para o vendedor conferir
         cols_compras = ["DATA EMISSÃO", "DOCUMENTO", "FABRICANTE", "DESCRIÇÃO", "VENDALITROS", "VALORTOTAL"]
         cols_disponiveis = [c for c in cols_compras if c in compras_30d.columns]
         st.dataframe(compras_30d[cols_disponiveis].sort_values(by="DATA EMISSÃO", ascending=False), use_container_width=True)
