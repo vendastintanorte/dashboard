@@ -82,6 +82,7 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
         df_v = pd.read_excel(vendas_file, sheet_name=0)
         df_r = pd.read_csv(receber_file, encoding="latin1", sep=None, engine="python")
         
+        # Garante parsing correto das datas do Excel
         df_v["DATA_DT"] = pd.to_datetime(df_v["DATA EMISSÃO"], errors="coerce")
         df_v["ANO"] = df_v["DATA_DT"].dt.year
         df_v["MES"] = df_v["DATA_DT"].dt.month
@@ -99,13 +100,12 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
 
     df_vendas, df_receber = carregar_dados_blindado(path_vendas, path_receber)
 
-    # Forçar referência segura para 2026 caso a data venha vazia
+    # Parâmetros de período fixos e seguros para 2026 (Jan a Agosto)
     ANO_ATUAL = 2026
     ANO_ANTERIOR = 2025
-    MES_ATUAL = 8 # Agosto
+    MES_ATUAL = 8  # Agosto
 
-    MAX_DATA_BASE = df_vendas["DATA_DT"].max()
-    HOJE = MAX_DATA_BASE if pd.notna(MAX_DATA_BASE) and MAX_DATA_BASE.year >= 2026 else datetime(2026, 8, 31)
+    HOJE = datetime(2026, 8, 31)
 
     # --- FILTROS ---
     st.sidebar.markdown("---")
@@ -126,6 +126,7 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
     # --- PROCESSAMENTO DO GRUPO ---
     df_grupo = df_vendas[df_vendas["Grupo de Cliente"] == grupo_escolhido]
     
+    # Filtros exatos por ano e mês acumulado (Jan a Ago)
     df_atual = df_grupo[(df_grupo["ANO"] == ANO_ATUAL) & (df_grupo["MES"] <= MES_ATUAL)]
     df_anterior = df_grupo[(df_grupo["ANO"] == ANO_ANTERIOR) & (df_grupo["MES"] <= MES_ATUAL)]
 
