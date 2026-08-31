@@ -1,6 +1,6 @@
 import streamlit as st
 import pandas as pd
-from datetime import datetime
+from datetime import datetime, timedelta
 import os
 
 # --- CONFIGURAÇÃO DE PÁGINA ---
@@ -20,11 +20,6 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-PASTA_DADOS = "dados_atuais"
-if not os.path.exists(PASTA_DADOS): os.makedirs(PASTA_DADOS)
-ARQ_VENDAS = os.path.join(PASTA_DADOS, "vendas.xlsx")
-ARQ_RECEBER = os.path.join(PASTA_DADOS, "receber.csv")
-
 # MATRIZ DE CAMPANHAS OFICIAL
 CAMPANHAS_MAP = {
     "1. INFINITO / TNT EXCLUSIVE": {"Rebates": "TNT Exclusive", "Camp1": "Conexão Suvinil", "Camp2": "", "Camp3": "", "Camp4": ""},
@@ -39,6 +34,11 @@ CAMPANHAS_MAP = {
 st.sidebar.title("Navegação")
 aba_selecionada = st.sidebar.radio("Ir para:", ["🔍 Consulta de Clientes", "⚙️ Área do Administrador"])
 
+PASTA_DADOS = "dados_atuais"
+if not os.path.exists(PASTA_DADOS): os.makedirs(PASTA_DADOS)
+ARQ_VENDAS_SERVIDOR = os.path.join(PASTA_DADOS, "vendas.xlsx")
+ARQ_RECEBER_SERVIDOR = os.path.join(PASTA_DADOS, "receber.csv")
+
 # ==========================================
 # ÁREA DO ADMINISTRADOR
 # ==========================================
@@ -52,41 +52,43 @@ if aba_selecionada == "⚙️ Área do Administrador":
         up_receber = st.file_uploader("2. Substituir Contas a Receber (CSV)", type=["csv"])
         if st.button("💾 Salvar Novas Bases"):
             if up_vendas and up_receber:
-                try:
-                    with open(ARQ_VENDAS, "wb") as f: f.write(up_vendas.getbuffer())
-                    with open(ARQ_RECEBER, "wb") as f: f.write(up_receber.getbuffer())
-                    st.success("✅ Bases salvas com sucesso! O sistema recarregará os dados instantaneamente.")
-                    st.cache_data.clear() # Limpa o cache antigo para forçar leitura nova
-                except Exception as e:
-                    st.error(f"Erro ao salvar arquivos: {e}")
+                with open(ARQ_VENDAS_SERVIDOR, "wb") as f: f.write(up_vendas.getbuffer())
+                with open(ARQ_RECEBER_SERVIDOR, "wb") as f: f.write(up_receber.getbuffer())
+                st.success("✅ Bases atualizadas com sucesso!")
+                st.cache_data.clear()
             else:
-                st.error("Por favor, faça o upload de ambos os arquivos.")
+                st.error("Faça o upload de ambos os arquivos.")
     elif senha != "":
         st.error("Senha incorreta.")
 
 # ==========================================
-# VISÃO DO VENDEDOR (CONSULTA OTIMIZADA)
+# VISÃO DO VENDEDOR (CONSULTA)
 # ==========================================
 elif aba_selecionada == "🔍 Consulta de Clientes":
     st.markdown('<div class="main-title">DASHBOARD VENDAS</div>', unsafe_allow_html=True)
     st.markdown('<div class="sub-title">INTELIGÊNCIA COMERCIAL EM CAMPO</div>', unsafe_allow_html=True)
 
-    if not os.path.exists(ARQ_VENDAS) or not os.path.exists(ARQ_RECEBER):
-        st.warning("⏳ **Atenção:** As bases de dados ainda não foram carregadas. Vá na **Área do Administrador** (menu ao lado), insira a senha e faça a carga inicial.")
+    path_vendas = ARQ_VENDAS_SERVIDOR if os.path.exists(ARQ_VENDAS_SERVIDOR) else ("Base de vendas.xlsx" if os.path.exists("Base de vendas.xlsx") else None)
+    csv_local = [f for f in os.listdir('.') if f.endswith('.csv') and 'receber' in f.lower()]
+    path_receber = ARQ_RECEBER_SERVIDOR if os.path.exists(ARQ_RECEBER_SERVIDOR) else (csv_local[0] if csv_local else None)
+
+    if not path_vendas or not path_receber:
+        st.warning("⏳ **Atenção:** Arquivos não encontrados. Vá na **Área do Administrador** (menu ao lado), insira a senha `admin123` e faça o upload.")
         st.stop()
 
-    # CACHE INTELIGENTE: Carrega o arquivo pesado uma única vez na RAM
-    @st.cache_data(show_spinner="Carregando e otimizando base de dados volumosa...")
-    def carregar_dados_otimizado():
-        df_v = pd.read_excel(ARQ_VENDAS, sheet_name=0)
-        df_r = pd.read_csv(ARQ_RECEBER, encoding="latin1", sep=None, engine="python")
+    @st.cache_data(show_spinner="Processando inteligência comercial...")
+    def carregar_dados_blindado(vendas_file, receber_file):
+        df_v = pd.read_excel(vendas_file, sheet_name=0)
+        df_r = pd.read_csv(receber_file, encoding="latin1", sep=None, engine="python")
         
-        df_v["DATA EMISSÃO"] = pd.to_datetime(df_v["DATA EMISSÃO"], errors="coerce")
-        df_v["ANO"] = df_v["DATA EMISSÃO"].dt.year
-        df_v["MES"] = df_v["DATA EMISSÃO"].dt.month
+        # Conversão de data garantida
+        df_v["DATA_DT"] = pd.to_datetime(df_v["DATA EMISSÃO"], errors="coerce")
+        df_v["ANO"] = df_v["DATA_DT"].dt.year
+        df_v["MES"] = df_v["DATA_DT"].dt.month
         df_v["Grupo de Cliente"] = df_v["Grupo de Cliente"].fillna(df_v["CLIENTE"]).astype(str).str.strip()
         df_v["FABRICANTE_LAVADO"] = df_v["FABRICANTE"].astype(str).str.strip().str.upper()
         
+        # Litros e Faturamento rigorosos
         df_v["VENDALITROS"] = pd.to_numeric(df_v["VENDALITROS"], errors="coerce").fillna(0)
         df_v["VALORTOTAL"] = pd.to_numeric(df_v["VALORTOTAL"], errors="coerce").fillna(0)
         
@@ -96,9 +98,11 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
             
         return df_v, df_r
 
-    df_vendas, df_receber = carregar_dados_otimizado()
+    df_vendas, df_receber = carregar_dados_blindado(path_vendas, path_receber)
 
-    HOJE = datetime.now()
+    # Definir data de referência (última data real da base de vendas ou dia de hoje)
+    MAX_DATA_BASE = df_vendas["DATA_DT"].max()
+    HOJE = MAX_DATA_BASE if pd.notna(MAX_DATA_BASE) else datetime.now()
     ANO_ATUAL = HOJE.year
     ANO_ANTERIOR = ANO_ATUAL - 1
     MES_ATUAL = HOJE.month
@@ -122,6 +126,7 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
     # --- PROCESSAMENTO DO GRUPO ---
     df_grupo = df_vendas[df_vendas["Grupo de Cliente"] == grupo_escolhido]
     
+    # Acumulado Jan até Mês Atual do ano corrente vs ano anterior
     df_atual = df_grupo[(df_grupo["ANO"] == ANO_ATUAL) & (df_grupo["MES"] <= MES_ATUAL)]
     df_anterior = df_grupo[(df_grupo["ANO"] == ANO_ANTERIOR) & (df_grupo["MES"] <= MES_ATUAL)]
 
@@ -140,7 +145,7 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
     L_atual = df_atual[df_atual["FABRICANTE_LAVADO"].str.contains("SUVINIL|SHERWIN", na=False)]["VENDALITROS"].sum()
     L_ant = df_anterior[df_anterior["FABRICANTE_LAVADO"].str.contains("SUVINIL|SHERWIN", na=False)]["VENDALITROS"].sum()
 
-    ultima_compra = fab_principais["DATA EMISSÃO"].max()
+    ultima_compra = fab_principais["DATA_DT"].max()
     dias_inativo = (HOJE - ultima_compra).days if pd.notna(ultima_compra) else 999
     meses_inativo = dias_inativo // 30
     status_inat = "N/A" if pd.isna(ultima_compra) else (f"⚠️ INATIVO ({meses_inativo} meses)" if meses_inativo >= 3 else f"✅ Ativo")
@@ -214,7 +219,23 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
         st.metric("Condor (Faturamento)", f"R$ {v_con_at:,.2f}".replace(',', 'X').replace('.', ',').replace('X', '.') if v_con_at > 0 else "-", dif_con if v_con_at > 0 else None)
 
     # ==========================================
-    # 4. CAMPANHAS A OFERTAR
+    # 4. COMPRAS DOS ÚLTIMOS 30 DIAS
+    # ==========================================
+    st.markdown('<div class="section-header">📦 COMPRAS DOS ÚLTIMOS 30 DIAS</div>', unsafe_allow_html=True)
+    
+    data_limite_30d = HOJE - timedelta(days=30)
+    compras_30d = df_grupo[df_grupo["DATA_DT"] >= data_limite_30d]
+
+    if compras_30d.empty:
+        st.info("ℹ️ O grupo não registrou compras nos últimos 30 dias.")
+    else:
+        # Selecionar colunas relevantes para o vendedor conferir
+        cols_compras = ["DATA EMISSÃO", "DOCUMENTO", "FABRICANTE", "DESCRIÇÃO", "VENDALITROS", "VALORTOTAL"]
+        cols_disponiveis = [c for c in cols_compras if c in compras_30d.columns]
+        st.dataframe(compras_30d[cols_disponiveis].sort_values(by="DATA EMISSÃO", ascending=False), use_container_width=True)
+
+    # ==========================================
+    # 5. CAMPANHAS A OFERTAR
     # ==========================================
     st.markdown('<div class="section-header">BENEFÍCIOS E CAMPANHAS (OFERTE NO BALCÃO)</div>', unsafe_allow_html=True)
     camp = CAMPANHAS_MAP.get(categoria_grupo, {})
@@ -232,7 +253,7 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
     with cc5: st.markdown(box_campanha("Ação 4", camp.get('Camp4', '-') or '-'), unsafe_allow_html=True)
 
     # ==========================================
-    # 5. FINANCEIRO
+    # 6. FINANCEIRO (BOLETOS EM ABERTO)
     # ==========================================
     st.markdown('<div class="section-header-red">SITUAÇÃO FINANCEIRA (BOLETOS EM ABERTO)</div>', unsafe_allow_html=True)
     codigos_grupo = [str(cod).zfill(7) for cod in df_grupo["CÓDIGO CLIENTE"].dropna().astype(int).astype(str).unique()]
