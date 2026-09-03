@@ -77,12 +77,28 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
         st.warning("⏳ **Atenção:** Arquivos não encontrados. Vá na **Área do Administrador** (menu ao lado), insira a senha `admin123` e faça o upload.")
         st.stop()
 
-    @st.cache_data(show_spinner="Processando inteligência comercial...")
+    @st.cache_data(show_spinner="Processando inteligência comercial e corrigindo datas...")
     def carregar_dados_blindado(vendas_file, receber_file):
         df_v = pd.read_excel(vendas_file, sheet_name=0)
         df_r = pd.read_csv(receber_file, encoding="latin1", sep=None, engine="python")
         
-        df_v["DATA_DT"] = pd.to_datetime(df_v["DATA EMISSÃO"], errors="coerce")
+        # --- TRATAMENTO BLINDADO DE DATAS (Evita 1970) ---
+        coluna_data = "DATA EMISSÃO"
+        if coluna_data in df_v.columns:
+            # Tenta converter normalmente
+            datas_convertidas = pd.to_datetime(df_v[coluna_data], errors="coerce")
+            
+            # Se vieram valores numéricos (serial do Excel) ou formato misto
+            mask_nat = datas_convertidas.isna() & df_v[coluna_data].notna()
+            if mask_nat.any():
+                try:
+                    datas_convertidas[mask_nat] = pd.to_datetime(pd.to_numeric(df_v.loc[mask_nat, coluna_data], errors='coerce'), unit='D', origin='1899-12-30')
+                except Exception:
+                    pass
+            df_v["DATA_DT"] = datas_convertidas
+        else:
+            df_v["DATA_DT"] = pd.NaT
+
         df_v["ANO"] = df_v["DATA_DT"].dt.year
         df_v["MES"] = df_v["DATA_DT"].dt.month
         df_v["Grupo de Cliente"] = df_v["Grupo de Cliente"].fillna(df_v["CLIENTE"]).astype(str).str.strip()
@@ -99,11 +115,15 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
 
     df_vendas, df_receber = carregar_dados_blindado(path_vendas, path_receber)
 
-    MAX_DATA_BASE = df_vendas["DATA_DT"].max()
-    HOJE = MAX_DATA_BASE if pd.notna(MAX_DATA_BASE) else datetime.now()
-    ANO_ATUAL = HOJE.year
+    # Identificar dinamicamente o ano mais recente presente na base (ex: 2026)
+    anos_disponiveis = df_vendas["ANO"].dropna().unique()
+    ANO_ATUAL = int(max(anos_disponiveis)) if len(anos_disponiveis) > 0 else 2026
     ANO_ANTERIOR = ANO_ATUAL - 1
-    MES_ATUAL = HOJE.month
+    
+    # Mês limite baseado na última data válida da base
+    max_dt_base = df_vendas["DATA_DT"].max()
+    MES_ATUAL = int(max_dt_base.month) if pd.notna(max_dt_base) else 8
+    HOJE = max_dt_base if pd.notna(max_dt_base) else datetime(ANO_ATUAL, MES_ATUAL, 1)
 
     # --- FILTROS ---
     st.sidebar.markdown("---")
@@ -137,7 +157,7 @@ elif aba_selecionada == "🔍 Consulta de Clientes":
     # ==========================================
     # 1. SUVINIL + SHERWIN (Coluna J: VENDALITROS)
     # ==========================================
-    st.markdown(f'<div class="section-header">PERFORMANCE PRINCIPAL (SUVINIL + SHERWIN) - Acumulado Jan a {MES_ATUAL:02d}/{ANO_ATUAL}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="section-header">PERFORMANCE PRINCIPAL (SUVINIL + SHERWIN) - ACUMULADO JAN A {MES_ATUAL:02d}/{ANO_ATUAL}</div>', unsafe_allow_html=True)
     
     fab_principais = df_grupo[df_grupo["FABRICANTE_LAVADO"].str.contains("SUVINIL|SHERWIN", na=False)]
     L_atual = df_atual[df_atual["FABRICANTE_LAVADO"].str.contains("SUVINIL|SHERWIN", na=False)]["VENDALITROS"].sum()
